@@ -56,6 +56,8 @@ tr.off td{opacity:.45}
 .hint{color:var(--muted);font-size:12.5px;margin:6px 0 0}
 .actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .actions .hint{margin:0}
+.tpl-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.tpl-row .hint{margin:0}
 @media (max-width:760px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.resp{grid-template-columns:1fr 36px}.resp > div:nth-child(2){grid-column:1}}
 </style>
 </head>
@@ -89,6 +91,10 @@ tr.off td{opacity:.45}
       <span id="dropSub">Columnas esperadas: Posición de ubicación, Número de artículo, Descripción, Contado, Diferencia, Comentarios, Costo items contados…</span>
     </div>
     <input type="file" id="file" accept=".xlsx,.xls,.xlsm" hidden>
+    <div class="tpl-row">
+      <button class="btn" id="plantilla" type="button">&#8681; Generar plantilla para Excel</button>
+      <p class="hint">Descarga un archivo .xlsx vacío con las columnas que este generador sabe leer.</p>
+    </div>
     <div id="msgs"></div>
     <div id="summary" hidden>
       <div class="stats">
@@ -602,6 +608,39 @@ drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
 drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files[0])readFile(e.dataTransfer.files[0]);};
 fileIn.onchange=()=>{if(fileIn.files[0])readFile(fileIn.files[0]);fileIn.value='';};
+
+/* ---------- plantilla de Excel ---------- */
+// Encabezados que reconoce COLS (la hoja de conteo va primero para que parse() la encuentre).
+const PLANTILLA=[
+  ['Posición de ubicación','Obligatoria. Código de la ubicación revisada (ej. 02-A-1-1).',22],
+  ['Número de artículo','Obligatoria. Referencia del artículo.',20],
+  ['Descripción del artículo','Obligatoria. Nombre del artículo.',48],
+  ['Cantidad sistema','Cantidad registrada en el sistema.',16],
+  ['Contado','Obligatoria. Cantidad física contada.',12],
+  ['Diferencia','Contado menos cantidad sistema. Si se deja vacía, el generador la calcula.',12],
+  ['Novedades','Tipo de novedad: Sobrante, Faltante, Error de ubicación o Novedad. Si se deja vacía, se deduce de la diferencia.',20],
+  ['Comentarios','Observaciones del conteo.',40],
+  ['Contado m2','Opcional. Cantidad contada en m2.',12],
+  ['Novedades m2','Opcional. Novedad expresada en m2.',14],
+  ['Costo items contados','Costo total de lo contado (suma el valor inventariado del acta).',20],
+  ['Costo novedades','Costo de la novedad. Si está vacío, la novedad queda en $ - y no cuenta como diferencia real.',18]
+];
+$('plantilla').onclick=()=>{
+  try{
+    const wb=XLSX.utils.book_new();
+    const ws=XLSX.utils.aoa_to_sheet([PLANTILLA.map(c=>c[0])]);
+    ws['!cols']=PLANTILLA.map(c=>({wch:c[2]}));
+    ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:0,c:PLANTILLA.length-1}})};
+    XLSX.utils.book_append_sheet(wb,ws,'Conteo');
+    const ins=XLSX.utils.aoa_to_sheet([['Columna','Qué debe contener']].concat(PLANTILLA.map(c=>[c[0],c[1]])).concat([[],
+      ['Notas',''],
+      ['','Llena una fila por cada artículo revisado en la hoja "Conteo". No cambies los nombres de los encabezados.'],
+      ['','Las novedades con el comentario "código de barras no asignado" no se incluyen en el acta.']]));
+    ins['!cols']=[{wch:24},{wch:100}];
+    XLSX.utils.book_append_sheet(wb,ins,'Instrucciones');
+    XLSX.writeFile(wb,'Plantilla conteo inventario.xlsx');
+  }catch(err){console.error(err);showMsgs([['err','No se pudo generar la plantilla: '+err.message]]);}
+};
 
 function readFile(f){
   const rd=new FileReader();
